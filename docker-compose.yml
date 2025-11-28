@@ -1,0 +1,331 @@
+# ============================================================================
+# DOCKER COMPOSE PARA PROYECTO HEART-ML
+# Stack completo de MLOps: Apache Airflow + Kedro + DVC + Kedro-Viz
+# ============================================================================
+
+version: '3.8'
+
+# ============================================================================
+# CONFIGURACION COMUN DE AIRFLOW
+# Esta configuracion se reutiliza en todos los servicios de Airflow
+# ============================================================================
+
+x-airflow-common:
+  &airflow-common
+  # Imagen oficial de Apache Airflow
+  image: apache/airflow:2.8.1
+
+  # Variables de entorno comunes para Airflow
+  environment:
+    &airflow-common-env
+    # Executor: CeleryExecutor para procesamiento distribuido
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    # Conexion a base de datos PostgreSQL
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    # Backend de resultados de Celery
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://airflow:airflow@postgres/airflow
+    # Broker de mensajes Redis para Celery
+    AIRFLOW__CELERY__BROKER_URL: redis://:@redis:6379/0
+    # Clave de cifrado Fernet (dejar vacio genera una automatica)
+    AIRFLOW__CORE__FERNET_KEY: ''
+    # Pausar DAGs al crearlos por primera vez
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    # No cargar DAGs de ejemplo
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    # Backend de autenticacion API
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session'
+    # Habilitar health check del scheduler
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
+    # Paquetes adicionales de Python (requeridos para Heart-ML)
+    _PIP_ADDITIONAL_REQUIREMENTS: 'kedro==0.19.2 kedro-datasets>=1.0 pandas>=1.0 scikit-learn>=1.0 imbalanced-learn>=0.11.0 matplotlib>=3.0 seaborn>=0.11 umap-learn>=0.5 hdbscan>=0.8'
+    # Tiempo de espera para health checks - aumentado para tareas pesadas
+    AIRFLOW__SCHEDULER__SCHEDULER_HEARTBEAT_SEC: '10'
+    AIRFLOW__SCHEDULER__PARSING_PROCESSES: '2'
+    # Timeouts aumentados para evitar zombie tasks
+    AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: '120'
+    AIRFLOW__CELERY__OPERATION_TIMEOUT: '10.0'
+    # Configurar timeouts de worker
+    AIRFLOW__CELERY__WORKER_PRECHECK: 'false'
+
+  # Volumenes compartidos
+  volumes:
+    # DAGs de Airflow
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/dags:/opt/airflow/dags
+    # Logs de Airflow
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/logs:/opt/airflow/logs
+    # Plugins de Airflow
+    - ${AIRFLOW_PROJ_DIR:-./airflow}/plugins:/opt/airflow/plugins
+    # Proyecto Kedro completo (montado para ejecucion)
+    - ./heart-ml:/opt/airflow/kedro/heart-ml
+    # Datos compartidos entre servicios
+    - ./data:/opt/airflow/data
+    # Cache de DVC (compartido para eficiencia)
+    - dvc-cache:/home/kedro/.dvc/cache
+
+  # Usuario de Airflow (importante para permisos)
+  user: "${AIRFLOW_UID:-50000}:0"
+
+  # Dependencias comunes: Redis y PostgreSQL deben estar saludables
+  depends_on:
+    &airflow-common-depends-on
+    redis:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+
+# ============================================================================
+# DEFINICION DE SERVICIOS
+# ============================================================================
+
+services:
+
+  # ==========================================================================
+  # POSTGRESQL: Base de datos de metadatos de Airflow
+  # ==========================================================================
+  postgres:
+    image: postgres:13
+    container_name: heart-ml-postgres
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      # Volumen persistente para datos de PostgreSQL
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # REDIS: Broker de mensajes para Celery
+  # ==========================================================================
+  redis:
+    image: redis:7.2-bookworm
+    container_name: heart-ml-redis
+    expose:
+      - 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 30s
+      retries: 50
+      start_period: 30s
+    restart: always
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # AIRFLOW WEBSERVER: Interfaz web de Airflow
+  # ==========================================================================
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: heart-ml-airflow-webserver
+    command: webserver
+    ports:
+      # Puerto 8080 para acceder a la interfaz web
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # AIRFLOW SCHEDULER: Programador de tareas de Airflow
+  # ==========================================================================
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: heart-ml-airflow-scheduler
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow db check || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # AIRFLOW WORKER: Ejecutor de tareas (Celery worker)
+  # ==========================================================================
+  airflow-worker:
+    <<: *airflow-common
+    container_name: heart-ml-airflow-worker
+    command: celery worker
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - 'celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}" || celery --app airflow.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}"'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      <<: *airflow-common-env
+      # Requerido para Celery en contenedor
+      DUMB_INIT_SETSID: "0"
+      # Limitar workers de Celery para evitar OOM (reducido de 16 a 2)
+      AIRFLOW__CELERY__WORKER_CONCURRENCY: "2"
+      # Prefetch multiplier (cuantas tareas toma cada worker por adelantado)
+      AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: "1"
+      # Timeout mas largo para tareas de ML (2 horas)
+      AIRFLOW__CELERY__TASK_SOFT_TIME_LIMIT: "7200"
+      AIRFLOW__CELERY__TASK_TIME_LIMIT: "7500"
+    # LIMITES DE RECURSOS - CRITICO PARA EVITAR OOM
+    deploy:
+      resources:
+        limits:
+          # Limitar a 6GB de RAM (dejar 1.5GB para otros servicios)
+          memory: 6G
+          # Limitar CPU a 4 cores
+          cpus: '4.0'
+        reservations:
+          # Reservar minimo 2GB
+          memory: 2G
+          cpus: '1.0'
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # AIRFLOW TRIGGERER: Manejador de triggers asincronos
+  # ==========================================================================
+  airflow-triggerer:
+    <<: *airflow-common
+    container_name: heart-ml-airflow-triggerer
+    command: triggerer
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # AIRFLOW INIT: Inicializador de Airflow (se ejecuta una sola vez)
+  # ==========================================================================
+  airflow-init:
+    <<: *airflow-common
+    container_name: heart-ml-airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        # Crear directorios necesarios
+        mkdir -p /sources/logs /sources/dags /sources/plugins
+        chown -R "${AIRFLOW_UID:-50000}:0" /sources/{logs,dags,plugins}
+        # Ejecutar migraciones de base de datos
+        exec /entrypoint airflow db migrate
+    environment:
+      <<: *airflow-common-env
+      # Ejecutar migraciones de base de datos
+      _AIRFLOW_DB_MIGRATE: 'true'
+      # Crear usuario web por defecto
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-airflow}
+      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-airflow}
+      # No instalar paquetes adicionales en init (no son necesarios)
+      _PIP_ADDITIONAL_REQUIREMENTS: ''
+    user: "0:0"
+    volumes:
+      - ${AIRFLOW_PROJ_DIR:-./airflow}:/sources
+    networks:
+      - heart-ml-network
+
+  # ==========================================================================
+  # KEDRO HEART-ML: Servicio principal de Kedro
+  # ==========================================================================
+  kedro-heart-ml:
+    build:
+      context: ./heart-ml
+      dockerfile: Dockerfile
+    container_name: kedro-heart-ml
+    volumes:
+      # Codigo del proyecto (para desarrollo en vivo)
+      - ./heart-ml:/home/kedro/Heart-ML
+      # Datos compartidos
+      - ./data:/home/kedro/Heart-ML/data
+      # Cache de DVC compartido
+      - dvc-cache:/home/kedro/.dvc/cache
+    environment:
+      # Entorno de Kedro (local, dev, prod)
+      - KEDRO_ENV=local
+    networks:
+      - heart-ml-network
+    # Mantener contenedor activo
+    command: tail -f /dev/null
+
+  # ==========================================================================
+  # KEDRO-VIZ: Visualizacion de pipelines de Kedro
+  # ==========================================================================
+  kedro-viz:
+    build:
+      context: ./heart-ml
+      dockerfile: Dockerfile
+    container_name: kedro-viz
+    ports:
+      # Puerto 4141 para acceder a Kedro-Viz
+      - "4141:4141"
+    volumes:
+      # Codigo del proyecto
+      - ./heart-ml:/home/kedro/Heart-ML
+      # Datos para visualizacion
+      - ./data:/home/kedro/Heart-ML/data
+    environment:
+      - KEDRO_ENV=local
+    networks:
+      - heart-ml-network
+    # Comando para iniciar Kedro-Viz
+    command: python -m kedro viz run --host 0.0.0.0 --port 4141 --no-browser
+
+# ============================================================================
+# REDES
+# ============================================================================
+
+networks:
+  heart-ml-network:
+    driver: bridge
+    name: heart-ml-network
+
+# ============================================================================
+# VOLUMENES PERSISTENTES
+# ============================================================================
+
+volumes:
+  # Volumen para datos de PostgreSQL
+  postgres-db-volume:
+    name: heart-ml-postgres-db
+
+  # Volumen para cache de DVC (compartido entre servicios)
+  dvc-cache:
+    name: heart-ml-dvc-cache

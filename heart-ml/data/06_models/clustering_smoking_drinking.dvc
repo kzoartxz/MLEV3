@@ -1,0 +1,6 @@
+outs:
+- md5: 22ff487ad7da9e83ac046bfe69baa100.dir
+  size: 935749362
+  nfiles: 3
+  hash: md5
+  path: clustering_smoking_drinking

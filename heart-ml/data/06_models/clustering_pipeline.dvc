@@ -1,0 +1,6 @@
+outs:
+- md5: 4f65ebbfe890c9c1a5284d1dc072b511.dir
+  size: 321944781
+  nfiles: 3
+  hash: md5
+  path: clustering_pipeline

@@ -1,0 +1,6 @@
+outs:
+- md5: 494b82238fa7c457ec15f20aa12cc83c.dir
+  size: 3562801237
+  nfiles: 36
+  hash: md5
+  path: classification

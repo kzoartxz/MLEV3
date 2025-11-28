@@ -1,0 +1,548 @@
+# ============================================================================
+# CATALOGO DE DATOS - PROYECTO HEART-ML
+# ============================================================================
+#
+# Este archivo define todos los datasets utilizados en el proyecto Heart-ML.
+# Kedro utiliza este catalogo para abstraer la lectura/escritura de datos.
+#
+# Estructura de capas de datos (Data Engineering Convention):
+# - 01_raw: Datos crudos inmutables (versionados con DVC)
+# - 02_intermediate: Datos procesados intermedios
+# - 03_primary: Dataset maestro principal
+# - 04_feature: Features ingenierizados
+# - 05_model_input: Datos preparados para entrenamiento
+# - 06_models: Modelos entrenados
+# - 07_model_output: Predicciones y resultados
+# - 08_reporting: Metricas, reportes y visualizaciones
+#
+# ============================================================================
+
+# ============================================================================
+# CAPA 01_RAW: DATOS CRUDOS CARDIOVASCULARES
+# Estos archivos deben ser versionados con DVC
+# ============================================================================
+
+# Dataset de pacientes: informacion demografica y basica
+raw_patients:
+  type: pandas.CSVDataset
+  filepath: data/01_raw/patients.csv
+  load_args:
+    sep: ","
+    encoding: "utf-8"
+
+# Dataset de mediciones clinicas: presion arterial, colesterol, glucosa, etc.
+raw_clinical_measurements:
+  type: pandas.CSVDataset
+  filepath: data/01_raw/clinical_measurements.csv
+  load_args:
+    sep: ","
+    encoding: "utf-8"
+
+# Dataset de factores de estilo de vida: tabaquismo, ejercicio, dieta, etc.
+raw_lifestyle_factors:
+  type: pandas.CSVDataset
+  filepath: data/01_raw/lifestyle_factors.csv
+  load_args:
+    sep: ","
+    encoding: "utf-8"
+
+# Dataset de eventos cardiovasculares: diagnosticos, hospitalizaciones
+raw_cardiovascular_events:
+  type: pandas.CSVDataset
+  filepath: data/01_raw/cardiovascular_events.csv
+  load_args:
+    sep: ","
+    encoding: "utf-8"
+
+# ============================================================================
+# CAPA 02_INTERMEDIATE: DATOS INTERMEDIOS PROCESADOS
+# ============================================================================
+
+# Datos fusionados de las 4 fuentes
+merged_cardio_data:
+  type: pandas.ParquetDataset
+  filepath: data/02_intermediate/merged_cardio_data.parquet
+
+# Datos despues de limpieza inicial
+cleaned_cardio_data:
+  type: pandas.ParquetDataset
+  filepath: data/02_intermediate/cleaned_cardio_data.parquet
+
+# Datos con valores faltantes imputados
+imputed_cardio_data:
+  type: pandas.ParquetDataset
+  filepath: data/02_intermediate/imputed_cardio_data.parquet
+
+# ============================================================================
+# CAPA 03_PRIMARY: DATASET MAESTRO
+# ============================================================================
+
+# Dataset maestro cardiovascular: fuente unica de verdad
+cardio_master:
+  type: pandas.ParquetDataset
+  filepath: data/03_primary/cardio_master.parquet
+  save_args:
+    compression: "snappy"
+
+# Dataset primario (para pipeline modeling_supervised)
+modeling_supervised.primary_dataset:
+  type: pandas.ParquetDataset
+  filepath: data/03_primary/primary_dataset.parquet
+
+# Datasets intermedios del pipeline modeling_supervised
+modeling_supervised.primary_with_target:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/primary_with_target.parquet
+
+modeling_supervised.primary_sampled:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/primary_sampled.parquet
+
+modeling_supervised.features_engineered:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/features_engineered.parquet
+
+modeling_supervised.features_imputed:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/features_imputed.parquet
+
+modeling_supervised.classification_X_train_balanced:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_train_balanced.parquet
+
+modeling_supervised.classification_y_train_balanced:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/y_train_balanced.pkl
+
+modeling_supervised.classification_X_test_passthrough:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_test_passthrough.parquet
+
+modeling_supervised.classification_y_test_passthrough:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/y_test_passthrough.pkl
+
+# ============================================================================
+# CAPA 04_FEATURE: FEATURES INGENIERIZADOS
+# ============================================================================
+
+# Features para modelos supervisados (regresion y clasificacion)
+feature_set_supervised:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/feature_set_supervised.parquet
+
+# Features para clustering (K-Means)
+feature_set_clustering:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/feature_set_clustering.parquet
+
+# Metadata de features: nombres, tipos, estadisticas
+features_metadata:
+  type: json.JSONDataset
+  filepath: data/04_feature/features_metadata.json
+
+# ============================================================================
+# CAPA 05_MODEL_INPUT: DATOS PREPARADOS PARA ENTRENAMIENTO
+# ============================================================================
+
+# -------------------- Regresion --------------------
+# Features de entrenamiento para regresion
+X_train_regression:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_train_regression.parquet
+
+# Features de prueba para regresion
+X_test_regression:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_test_regression.parquet
+
+# Variable objetivo de entrenamiento para regresion
+y_train_regression:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_train_regression.parquet
+
+# Variable objetivo de prueba para regresion
+y_test_regression:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_test_regression.parquet
+
+# -------------------- Clasificacion --------------------
+# Features de entrenamiento para clasificacion
+X_train_classification:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_train_classification.parquet
+
+# Features de prueba para clasificacion
+X_test_classification:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_test_classification.parquet
+
+# Variable objetivo de entrenamiento para clasificacion
+y_train_classification:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_train_classification.parquet
+
+# Variable objetivo de prueba para clasificacion
+y_test_classification:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_test_classification.parquet
+
+# Datasets para pipeline modeling_supervised (con namespace)
+modeling_supervised.classification_X_train:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_train_classification.parquet
+
+modeling_supervised.classification_X_test:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_test_classification.parquet
+
+# Los targets son Series, usamos PickleDataset
+modeling_supervised.classification_y_train:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/y_train_classification.pkl
+
+modeling_supervised.classification_y_test:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/y_test_classification.pkl
+
+# Datasets intermedios del pipeline (después de SMOTE)
+modeling_supervised.X_train_balanced:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_train_balanced.parquet
+
+modeling_supervised.y_train_balanced:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_train_balanced.parquet
+
+# -------------------- Clustering --------------------
+# Datos preparados para clustering (normalizados)
+clustering_data:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/clustering_data.parquet
+
+# ============================================================================
+# CAPA 06_MODELS: MODELOS ENTRENADOS
+# ============================================================================
+
+# Modelo de regresion (Random Forest, Gradient Boosting, etc.)
+regression_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/regression_model.pkl
+  versioned: true  # Kedro mantiene versiones automaticamente
+
+# Modelo de clasificacion (Random Forest, Logistic Regression, KNN, etc.)
+classification_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/classification_model.pkl
+  versioned: true
+
+# Modelos individuales de clasificacion (para pipeline modeling_supervised)
+modeling_supervised.knn_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/classification/knn_model.pkl
+  versioned: true
+
+modeling_supervised.logreg_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/classification/logreg_model.pkl
+  versioned: true
+
+modeling_supervised.rf_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/classification/rf_model.pkl
+  versioned: true
+
+# Artefactos del pipeline de clasificacion
+modeling_supervised.classification_model_artifacts:
+  type: pickle.PickleDataset
+  filepath: data/06_models/classification/model_artifacts.pkl
+  versioned: true
+
+# Modelo de clustering K-Means
+clustering_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/clustering_model.pkl
+  versioned: true
+
+# Scaler utilizado para normalizar datos
+scaler:
+  type: pickle.PickleDataset
+  filepath: data/06_models/scaler.pkl
+  versioned: true
+
+# Encoder para variables categoricas
+encoder:
+  type: pickle.PickleDataset
+  filepath: data/06_models/encoder.pkl
+  versioned: true
+
+# ============================================================================
+# CAPA 07_MODEL_OUTPUT: PREDICCIONES Y RESULTADOS
+# ============================================================================
+
+# Predicciones del modelo de regresion
+regression_predictions:
+  type: pandas.CSVDataset
+  filepath: data/07_model_output/regression_predictions.csv
+  save_args:
+    index: false
+
+# Predicciones del modelo de clasificacion
+classification_predictions:
+  type: pandas.CSVDataset
+  filepath: data/07_model_output/classification_predictions.csv
+  save_args:
+    index: false
+
+# Probabilidades de clasificacion
+classification_probabilities:
+  type: pandas.CSVDataset
+  filepath: data/07_model_output/classification_probabilities.csv
+  save_args:
+    index: false
+
+# Asignaciones de clusters
+clustering_assignments:
+  type: pandas.CSVDataset
+  filepath: data/07_model_output/clustering_assignments.csv
+  save_args:
+    index: false
+
+# Centroides de clusters K-Means
+cluster_centroids:
+  type: pandas.CSVDataset
+  filepath: data/07_model_output/cluster_centroids.csv
+  save_args:
+    index: false
+
+# ============================================================================
+# CAPA 08_REPORTING: METRICAS, REPORTES Y VISUALIZACIONES
+# ============================================================================
+
+# -------------------- Metricas --------------------
+# Metricas del modelo de regresion (MAE, MSE, RMSE, R2)
+regression_metrics:
+  type: json.JSONDataset
+  filepath: data/08_reporting/regression_metrics.json
+
+# Metricas del modelo de clasificacion (Accuracy, Precision, Recall, F1, ROC-AUC)
+classification_metrics:
+  type: json.JSONDataset
+  filepath: data/08_reporting/classification_metrics.json
+
+# Metricas del pipeline modeling_supervised
+modeling_supervised.classification_metrics:
+  type: json.JSONDataset
+  filepath: data/08_reporting/classification/classification_metrics.json
+
+# Plots del pipeline modeling_supervised
+modeling_supervised.classification_plots:
+  type: pickle.PickleDataset
+  filepath: data/08_reporting/classification/classification_plots.pkl
+
+# Metricas de clustering (Silhouette, Calinski-Harabasz, Davies-Bouldin)
+clustering_metrics:
+  type: json.JSONDataset
+  filepath: data/08_reporting/clustering_metrics.json
+
+# Comparacion de modelos
+model_comparison:
+  type: json.JSONDataset
+  filepath: data/08_reporting/model_comparison.json
+
+# -------------------- Visualizaciones --------------------
+# Matriz de confusion para clasificacion
+confusion_matrix_plot:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/confusion_matrix.png
+
+# Curva ROC
+roc_curve_plot:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/roc_curve.png
+
+# Curva Precision-Recall
+precision_recall_curve_plot:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/precision_recall_curve.png
+
+# Feature importance del modelo de regresion
+feature_importance_regression_plot:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/feature_importance_regression.png
+
+# Feature importance del modelo de clasificacion
+feature_importance_classification_plot:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/feature_importance_classification.png
+
+# Visualizacion de clusters (PCA o t-SNE)
+clustering_visualization:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/clustering_visualization.png
+
+# Distribucion de pacientes por cluster
+cluster_distribution_plot:
+  type: matplotlib.MatplotlibWriter
+  filepath: data/08_reporting/cluster_distribution.png
+
+# -------------------- Reportes --------------------
+# Reporte de EDA en HTML
+eda_report:
+  type: text.TextDataset
+  filepath: data/08_reporting/eda_report.html
+
+# Reporte ejecutivo final
+executive_report:
+  type: text.TextDataset
+  filepath: data/08_reporting/executive_report.html
+
+# Resumen de resultados en Markdown
+results_summary:
+  type: text.TextDataset
+  filepath: data/08_reporting/results_summary.md
+
+# ============================================================================
+# DATASETS ADICIONALES (OPCIONALES)
+# ============================================================================
+
+# Dataset de validacion (si se usa validacion separada)
+X_val_regression:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_val_regression.parquet
+
+y_val_regression:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_val_regression.parquet
+
+X_val_classification:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/X_val_classification.parquet
+
+y_val_classification:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/y_val_classification.parquet
+
+# ============================================================================
+# PIPELINE MODELING_REGRESSION: DATASETS CON NAMESPACE
+# ============================================================================
+
+# Dataset primario (input del pipeline)
+modeling_regression.primary_dataset:
+  type: pandas.ParquetDataset
+  filepath: data/03_primary/primary_dataset.parquet
+
+# Datos intermedios del pipeline de regresión
+modeling_regression.regression_primary_with_target:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/regression_primary_with_target.parquet
+
+modeling_regression.regression_primary_sampled:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/regression_primary_sampled.parquet
+
+modeling_regression.regression_features_engineered:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/regression_features_engineered.parquet
+
+modeling_regression.regression_features_imputed:
+  type: pandas.ParquetDataset
+  filepath: data/04_feature/regression_features_imputed.parquet
+
+# Datos antes de limpiar outliers
+modeling_regression.regression_X_train_raw:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/regression/X_train_raw.parquet
+
+modeling_regression.regression_X_test_raw:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/regression/X_test_raw.parquet
+
+modeling_regression.regression_y_train_raw:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/regression/y_train_raw.pkl
+
+modeling_regression.regression_y_test_raw:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/regression/y_test_raw.pkl
+
+# Datos después de limpiar outliers
+modeling_regression.regression_X_train:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/regression/X_train.parquet
+
+modeling_regression.regression_X_test:
+  type: pandas.ParquetDataset
+  filepath: data/05_model_input/regression/X_test.parquet
+
+modeling_regression.regression_y_train:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/regression/y_train.pkl
+
+modeling_regression.regression_y_test:
+  type: pickle.PickleDataset
+  filepath: data/05_model_input/regression/y_test.pkl
+
+# Modelos de regresión entrenados
+modeling_regression.knn_regression_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/regression/knn_model.pkl
+  versioned: true
+
+modeling_regression.ridge_regression_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/regression/ridge_model.pkl
+  versioned: true
+
+modeling_regression.rf_regression_model:
+  type: pickle.PickleDataset
+  filepath: data/06_models/regression/rf_model.pkl
+  versioned: true
+
+# Métricas y resultados del pipeline
+modeling_regression.regression_metrics:
+  type: json.JSONDataset
+  filepath: data/08_reporting/regression/regression_metrics.json
+
+modeling_regression.regression_plots:
+  type: pickle.PickleDataset
+  filepath: data/08_reporting/regression/regression_plots.pkl
+
+modeling_regression.regression_model_artifacts:
+  type: pickle.PickleDataset
+  filepath: data/08_reporting/regression/model_artifacts.pkl
+  versioned: true
+
+# ============================================================================
+# NOTAS IMPORTANTES
+# ============================================================================
+#
+# 1. VERSIONADO CON DVC:
+#    Los archivos en data/01_raw/ deben ser versionados con DVC:
+#    $ dvc add data/01_raw/*.csv
+#    $ git add data/01_raw/*.csv.dvc .gitignore
+#    $ git commit -m "Agregar datos crudos con DVC"
+#    $ dvc push
+#
+# 2. TIPOS DE DATOS SOPORTADOS:
+#    - pandas.CSVDataset: Archivos CSV
+#    - pandas.ParquetDataset: Archivos Parquet (mas eficiente)
+#    - pickle.PickleDataset: Objetos Python serializados
+#    - json.JSONDataset: Archivos JSON
+#    - matplotlib.MatplotlibWriter: Graficos de Matplotlib
+#    - text.TextDataset: Archivos de texto plano
+#
+# 3. VERSIONADO AUTOMATICO:
+#    Los datasets con 'versioned: true' mantienen un historial de versiones.
+#    Util para modelos y outputs criticos.
+#
+# 4. PARAMETROS ADICIONALES:
+#    - load_args: Argumentos para la lectura
+#    - save_args: Argumentos para la escritura
+#    - layer: Organizacion logica de datos
+#
+# 5. CREDENCIALES:
+#    Las credenciales (AWS, GCS, etc.) deben estar en conf/local/credentials.yml
+#    Este archivo NO debe ser versionado en Git.
+#
+# ============================================================================

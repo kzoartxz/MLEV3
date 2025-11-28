@@ -1,0 +1,73 @@
+# ============================================================================
+# PARAMETROS DE MODELADO SUPERVISADO - CLASIFICACION
+# ============================================================================
+#
+# Este archivo contiene todos los parametros para el pipeline de clasificacion
+# que predice enfermedad cardiovascular (has_heart_disease).
+#
+# Modelos incluidos:
+# 1. K-Nearest Neighbors (KNN)
+# 2. Logistic Regression
+# 3. Random Forest Classifier
+#
+# ============================================================================
+
+modeling_supervised:
+  classification:
+    # Parametros generales
+    # --------------------
+    random_state: 42
+    test_size: 0.2
+    sample_fraction: 0.3  # 30% del dataset (~320k registros) para evitar OOM con SMOTE
+
+    # Metrica de optimizacion para GridSearchCV
+    # Opciones: 'roc_auc', 'f1', 'precision', 'recall', 'accuracy'
+    scoring_metric: 'roc_auc'
+
+    # SMOTE (Synthetic Minority Over-sampling Technique)
+    # --------------------------------------------------
+    # Parametros para balancear clases en el conjunto de entrenamiento
+    # sampling_strategy: 0.5 = ratio 1:2 (minoritaria:mayoritaria) para evitar overfitting
+    # sampling_strategy: 1.0 = balance perfecto 1:1
+    smote_k_neighbors: 5
+    smote_sampling_strategy: 0.5  # Balanceo conservador para reducir overfitting
+
+    # K-Nearest Neighbors (KNN)
+    # -------------------------
+    # Aumentado cv_folds y k valores para reducir overfitting
+    knn_cv_folds: 5
+    knn_param_grid:
+      n_neighbors: [30, 50, 75, 100, 150]  # k mas altos para mejor generalizacion
+      weights: ['distance']  # Solo distance para reducir overfitting
+      metric: ['euclidean']
+
+    # Logistic Regression
+    # -------------------
+    logreg_cv_folds: 5
+    logreg_param_grid:
+      C: [0.001, 0.01, 0.1, 1, 10, 100]
+      penalty: ['l1', 'l2']
+      solver: ['liblinear']  # Soporta L1 y L2
+      max_iter: [1000]
+      class_weight: ['balanced']
+
+    # Random Forest Classifier
+    # ------------------------
+    # Hiperparametros ajustados para reducir overfitting significativo
+    rf_cv_folds: 5  # Aumentado de 3 a 5
+    rf_param_grid:
+      n_estimators: [100, 200, 300]  # Mas arboles
+      max_depth: [5, 10, 15]  # Limitada para evitar sobreajuste (antes: 10, 20, null)
+      min_samples_split: [10, 20, 50]  # Aumentado para generalizar mejor (antes: 2, 5)
+      min_samples_leaf: [5, 10, 20]  # Aumentado significativamente (antes: 1, 2)
+      max_features: ['sqrt']  # Solo sqrt para reducir complejidad
+      class_weight: ['balanced']
+
+    # Criterios de calidad para produccion
+    # -------------------------------------
+    quality_thresholds:
+      min_roc_auc: 0.85  # ROC-AUC minimo aceptable
+      max_train_test_gap: 0.08  # Gap maximo aceptable para evitar overfitting
+      min_f1_score: 0.60  # F1-Score minimo para considerar modelo util
+      min_precision: 0.65  # Precision minima (importante para evitar falsos positivos)
+      min_recall: 0.70  # Recall minimo (critico en salud)

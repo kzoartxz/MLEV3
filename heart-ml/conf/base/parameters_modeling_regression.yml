@@ -1,0 +1,65 @@
+# ============================================================================
+# PARAMETROS DE MODELADO SUPERVISADO - REGRESION
+# ============================================================================
+#
+# Este archivo contiene todos los parametros para el pipeline de regresion
+# que predice variables cardiovasculares continuas.
+#
+# Variables objetivo soportadas:
+# - systolic_bp: Presion arterial sistolica
+# - diastolic_bp: Presion arterial diastolica
+# - bmi: Indice de masa corporal
+#
+# Modelos incluidos:
+# 1. K-Nearest Neighbors Regressor
+# 2. Ridge Regression (L2 regularization)
+# 3. Random Forest Regressor
+#
+# ============================================================================
+
+modeling_regression:
+  regression:
+    # Parametros generales
+    # --------------------
+    random_state: 42
+    test_size: 0.2
+    sample_fraction: 0.1  # 10% del dataset para acelerar entrenamiento
+
+    # Variable objetivo
+    # -----------------
+    # Opciones: 'systolic_bp', 'diastolic_bp', 'bmi'
+    target_col: 'systolic_bp'
+
+    # Deteccion y manejo de outliers
+    # -------------------------------
+    # Metodo de deteccion: 'iqr' (Interquartile Range) o 'zscore'
+    outlier_method: 'iqr'
+
+    # Threshold para outliers:
+    # - IQR: valores tipicos entre 1.5 (mas restrictivo) y 3.0 (menos restrictivo)
+    # - Z-score: valores tipicos entre 2.5 y 3.5
+    outlier_threshold: 2.5
+
+    # K-Nearest Neighbors Regressor
+    # ------------------------------
+    knn_cv_folds: 5
+    knn_param_grid:
+      n_neighbors: [10, 15, 20, 30, 50]
+      weights: ['uniform', 'distance']
+      metric: ['euclidean', 'manhattan']
+
+    # Ridge Regression (L2)
+    # ---------------------
+    ridge_cv_folds: 5
+    ridge_param_grid:
+      alpha: [0.001, 0.01, 0.1, 1, 10, 100, 1000]
+
+    # Random Forest Regressor
+    # -----------------------
+    rf_cv_folds: 3  # Reducido por velocidad (RF es mas lento)
+    rf_param_grid:
+      n_estimators: [100, 200]
+      max_depth: [10, 15, 20]
+      min_samples_split: [10, 20, 30]
+      min_samples_leaf: [5, 10, 15]
+      max_features: [0.5, 'sqrt']

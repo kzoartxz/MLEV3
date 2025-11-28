@@ -1,0 +1,27 @@
+stages:
+  load_and_clean:
+    cmd: ../.venv/bin/python3 scripts/run_load_and_clean.py
+    deps:
+      - data/01_raw/cardio_data_processed.csv
+      - data/01_raw/heart_2020_cleaned.csv
+      - data/01_raw/heart_2022_no_nans.csv
+      - data/01_raw/heart_2022_with_nans.csv
+      - data/01_raw/smoking_driking_dataset_Ver01.csv
+      - scripts/run_load_and_clean.py
+      - scripts/data_loading.py
+      - scripts/data_understanding_gead.py
+    outs:
+      - data/02_intermediate/cardio.parquet
+      - data/02_intermediate/heart_2020_cleaned_harmonized.parquet
+      - data/02_intermediate/heart_2022_no_nans_harmonized.parquet
+      - data/02_intermediate/heart_2022_with_nans_harmonized.parquet
+      - data/02_intermediate/smoking_drinking.parquet
+
+  build_primary:
+    cmd: ../.venv/bin/python3 scripts/run_build_primary.py
+    deps:
+      - data/02_intermediate/cardio.parquet
+      - data/02_intermediate/heart_2022_with_nans_harmonized.parquet
+      - scripts/run_build_primary.py
+    outs:
+      - data/03_primary/primary_dataset.parquet

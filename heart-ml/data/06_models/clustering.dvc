@@ -1,0 +1,6 @@
+outs:
+- md5: d54600515e989ac964f72bfeb4b29504.dir
+  size: 98563574
+  nfiles: 4
+  hash: md5
+  path: clustering
